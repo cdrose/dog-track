@@ -1,0 +1,15 @@
+# PlatformIO / ESP-IDF build output
+.pio/
+build/
+managed_components/
+# generated from sdkconfig.defaults on the first build of each env
+sdkconfig
+sdkconfig.esp32dev
+sdkconfig.esp32dev-ota
+sdkconfig.old
+sdkconfig.*.old
+# machine-specific PlatformIO overrides (see platformio.ini)
+platformio_local.ini
+# editors / tools
+.vscode/
+__pycache__/

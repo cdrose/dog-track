@@ -1,0 +1,15 @@
+dependencies:
+  espressif/mdns:
+    component_hash: 2fa43caa78cc170842255bc7bf71f306bc815cae12e9496bfb12372423019ac7
+    source:
+      service_url: https://api.components.espressif.com/
+      type: service
+    version: 1.15.1
+  idf:
+    component_hash: null
+    source:
+      type: idf
+    version: 5.3.1
+manifest_hash: 16ed5156e1a5e8b95aa25b6e11e368c741414caa54a7ebe904f535ba32df2ce1
+target: esp32
+version: 1.0.0

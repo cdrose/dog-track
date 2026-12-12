@@ -1,0 +1,75 @@
+# Dog tracking stack: MQTT broker (Mosquitto) + the dogtrack server (ingest, positions, alerts, API).
+# See server/deploy/README.md. Site-specific values come from .env next to this file (copy .env.example).
+#
+#   docker compose -f server/deploy/docker-compose.yml up -d --build      (from a clone of the repository)
+#   docker compose -f server/deploy/docker-compose.yml logs -f dogtrack
+#
+# MQTT needs a login. The server's password is ./secrets/mqtt_server_password (create it once, see the
+# README; push.ps1 does it on a remote server). Gateway nodes get their own broker accounts when they
+# are adopted on the page; see mosquitto/mosquitto.conf.
+name: dogtrack
+
+services:
+  mosquitto:
+    image: eclipse-mosquitto:2.0.20
+    container_name: dogtrack-mosquitto
+    restart: unless-stopped
+    ports:
+      - "1883:1883"          # MQTT for the blegw nodes and the server
+    entrypoint: ["/bin/sh", "/mosquitto/config/init.sh"]      # first start: creates the server account
+    command: ["/usr/sbin/mosquitto", "-c", "/mosquitto/config/mosquitto.conf"]
+    secrets:
+      - mqtt_server_password
+    volumes:
+      - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - ./mosquitto/init.sh:/mosquitto/config/init.sh:ro
+      - mosquitto-data:/mosquitto/data
+    healthcheck:
+      test: ["CMD-SHELL", "mosquitto_sub -u dogtrack -P \"$$(cat /run/secrets/mqtt_server_password)\" -t '$$SYS/broker/version' -C 1 -W 3 >/dev/null"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  dogtrack:
+    build:
+      # The server package, and the page files for the read-only view. Defaults fit a clone of the
+      # repository; push.ps1 copies both into ./app on the server and sets these in .env.
+      context: ${DOGTRACK_APP_DIR:-..}
+      additional_contexts:
+        web: ${DOGTRACK_WEB_SRC:-../../cockpit}
+    image: dogtrack:local
+    container_name: dogtrack-app
+    restart: unless-stopped
+    depends_on:
+      - mosquitto
+    environment:
+      DOGTRACK_MQTT_HOST: mosquitto
+      DOGTRACK_MQTT_USER: dogtrack
+      DOGTRACK_MQTT_PASS_FILE: /run/secrets/mqtt_server_password
+      # What adopted nodes are told to connect to, and where "Find gateways" looks for them (.env).
+      DOGTRACK_NODE_MQTT_URI: ${NODE_MQTT_URI:-}
+      DOGTRACK_NODE_SUBNET: ${NODE_SUBNET:-}
+      DOGTRACK_DB: /data/dogtrack.db
+      DOGTRACK_HTTP_HOST: 0.0.0.0          # inside the container; published on the host's 127.0.0.1 below
+      DOGTRACK_LOG_LEVEL: INFO
+      TZ: ${TZ:-UTC}
+    ports:
+      # Full API (+ /docs), on the server itself only: it has no login of its own. The editable page runs
+      # in Cockpit (:9090), which reaches it through its bridge, behind the Cockpit login. From a PC:
+      #   ssh -L 8080:127.0.0.1:8080 you@your-server   then http://localhost:8080/docs
+      - "127.0.0.1:8080:8080"
+      # Read-only page for anyone on the LAN: http://your-server:8090/ (the page plus the GET endpoints it
+      # reads; no changes possible). Don't forward this port to the internet: it shows where the dogs are.
+      - "8090:8090"
+    secrets:
+      - mqtt_server_password
+    volumes:
+      - dogtrack-data:/data
+
+secrets:
+  mqtt_server_password:
+    file: ./secrets/mqtt_server_password
+
+volumes:
+  mosquitto-data:
+  dogtrack-data:

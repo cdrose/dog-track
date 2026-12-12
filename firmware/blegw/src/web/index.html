@@ -1,0 +1,314 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>blegw node</title>
+<style>
+:root{--bg:#f4f5f7;--card:#fff;--fg:#1d2330;--mut:#6b7385;--line:#e2e5ea;--acc:#2563eb;--ok:#15803d;--warn:#b45309;--bad:#b91c1c}
+@media (prefers-color-scheme:dark){:root{--bg:#12151b;--card:#1b2029;--fg:#e6e9ef;--mut:#8b93a5;--line:#2a313d;--acc:#60a5fa;--ok:#4ade80;--warn:#fbbf24;--bad:#f87171}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+header{padding:14px 16px;border-bottom:1px solid var(--line);background:var(--card);display:flex;gap:12px;align-items:baseline;flex-wrap:wrap}
+header h1{font-size:18px;margin:0}
+header .ver{color:var(--mut)}
+main{max-width:1100px;margin:0 auto;padding:16px;display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}
+section{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px}
+section.wide{grid-column:1/-1}
+h2{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--mut);margin:0 0 10px}
+dl{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;margin:0}
+dt{color:var(--mut)}dd{margin:0;font-variant-numeric:tabular-nums;word-break:break-all}
+.ok{color:var(--ok)}.warn{color:var(--warn)}.bad{color:var(--bad)}
+button,input{font:inherit;color:inherit}
+input[type=text],input[type=password],input[type=url]{width:100%;padding:7px 9px;border:1px solid var(--line);border-radius:6px;background:var(--bg)}
+button{padding:7px 14px;border:1px solid var(--acc);background:var(--acc);color:#fff;border-radius:6px;cursor:pointer}
+button.sec{background:transparent;color:var(--acc)}
+button:disabled{opacity:.5;cursor:default}
+.row{display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap}
+.row>input{flex:1;min-width:160px}
+progress{width:100%;height:10px}
+.msg{margin-top:8px;color:var(--mut);min-height:1.4em}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{text-align:left;padding:5px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+th{color:var(--mut);font-weight:600;cursor:pointer;user-select:none}
+td.adv{font-family:ui-monospace,Consolas,monospace;font-size:11px;color:var(--mut);white-space:normal;word-break:break-all}
+.tablewrap{overflow-x:auto}
+.bar{display:inline-block;height:8px;border-radius:4px;background:var(--acc);vertical-align:middle;margin-right:6px}
+#forget{margin-left:auto;padding:3px 10px}
+#nets div{padding:3px 0;cursor:pointer}#nets div:hover{color:var(--acc)}
+</style>
+</head>
+<body>
+<header><h1 id="nid">blegw</h1><span class="ver" id="ver"></span><span class="ver" id="conn"></span>
+  <button class="sec" id="forget" hidden>Forget token</button></header>
+<main>
+  <section class="wide" id="login" hidden><h2>Access token needed</h2>
+    <div class="msg" style="margin-top:0">This node has been adopted by a server, so its settings need the node's access token.
+      The server's gateway page shows it.</div>
+    <div class="row"><input type="password" id="token" placeholder="Access token" autocomplete="off"><button id="unlock">Unlock</button></div>
+    <div class="msg" id="loginmsg"></div>
+  </section>
+  <section><h2>Wi-Fi</h2><dl id="wifi"></dl></section>
+  <section><h2>Bluetooth observer</h2><dl id="ble"></dl></section>
+  <section><h2>System</h2><dl id="sys"></dl>
+    <div class="row"><button class="sec" id="reboot">Reboot</button></div></section>
+
+  <section><h2>Firmware update</h2>
+    <dl id="fw"></dl>
+    <div class="row"><input type="file" id="file" accept=".bin"><button id="upload">Upload &amp; install</button></div>
+    <progress id="prog" value="0" max="1" hidden></progress>
+    <div class="row"><input type="url" id="url" placeholder="http://server/firmware.bin"><button class="sec" id="pull">Install from URL</button></div>
+    <div class="row"><input type="text" id="urlsha" placeholder="SHA-256 of the image (optional, 64 hex digits)" autocomplete="off" spellcheck="false"></div>
+    <div class="msg" id="otamsg"></div>
+  </section>
+
+  <section><h2>Wi-Fi setup</h2>
+    <div class="row"><input type="text" id="ssid" placeholder="Network name (SSID)" autocomplete="off"></div>
+    <div class="row"><input type="password" id="pass" placeholder="Password" autocomplete="new-password"></div>
+    <div class="row"><button id="savewifi">Save &amp; reboot</button><button class="sec" id="scan">Scan networks</button></div>
+    <div id="nets"></div>
+    <div class="msg" id="wifimsg"></div>
+  </section>
+
+  <section><h2>Server (MQTT)</h2>
+    <dl id="mqtt"></dl>
+    <div class="msg">Set by the server when it adopts this node; change these only if you know why.</div>
+    <div class="row"><input type="text" id="mq_uri" placeholder="mqtt://192.168.1.10:1883" autocomplete="off"></div>
+    <div class="row"><input type="text" id="mq_user" placeholder="Username (optional)" autocomplete="off">
+      <input type="password" id="mq_pass" placeholder="Password (optional)" autocomplete="new-password"></div>
+    <div class="row"><input type="text" id="nodename" placeholder="Node name, e.g. lounge-north" autocomplete="off"></div>
+    <div class="row"><button id="savemqtt">Save</button></div>
+    <div class="msg" id="mqttmsg"></div>
+  </section>
+
+  <section><h2>Track rules</h2>
+    <div class="msg" style="margin-top:0">Normally pushed by the server. Each rule: <code>addr</code>, <code>name</code> (trailing *), <code>uuid</code>, <code>svc_data_uuid</code> + <code>data_match</code>, <code>mfg</code>, <code>min_rssi</code>, <code>report</code> all|changes.</div>
+    <textarea id="rules" rows="7" spellcheck="false" style="width:100%;font:12px ui-monospace,Consolas,monospace;padding:7px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:inherit"></textarea>
+    <div class="row"><button id="saverules">Save rules</button><button class="sec" id="addcollar">Add an example rule: Tractive collar</button></div>
+    <div class="msg" id="rulesmsg"></div>
+  </section>
+
+  <section class="wide"><h2>BLE devices heard <span id="devcount"></span></h2>
+    <div class="row"><input type="text" id="filter" placeholder="Filter by MAC, name or payload"></div>
+    <div class="tablewrap"><table>
+      <thead><tr><th data-k="mac">MAC</th><th data-k="name">Name</th><th data-k="rssi">RSSI</th><th data-k="rssi_avg">Avg</th>
+      <th data-k="count">Adverts</th><th data-k="rate">/min</th><th data-k="age_ms">Last</th><th data-k="adv">Payload</th></tr></thead>
+      <tbody id="devs"></tbody></table></div>
+  </section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const dl = (el, rows) => el.innerHTML = rows.map(([k, v, c]) => `<dt>${k}</dt><dd class="${c||''}">${v}</dd>`).join('');
+const dur = s => s < 60 ? s + ' s' : s < 3600 ? Math.floor(s/60) + ' min' : s < 86400 ? (s/3600).toFixed(1) + ' h' : (s/86400).toFixed(1) + ' d';
+let sortKey = 'rssi_avg', sortDir = -1, devices = [];
+
+// The token is kept in this browser only (localStorage of this node's address).
+let token = '';
+try { token = localStorage.getItem('blegw_token') || ''; } catch (e) {}
+const authHdr = () => token ? {Authorization: 'Bearer ' + token} : {};
+function locked(on) {
+  $('login').hidden = !on;
+  $('forget').hidden = on || !token;
+}
+async function api(path, opts = {}) {
+  const r = await fetch('/api/v1/' + path, {...opts, headers: {...(opts.headers || {}), ...authHdr()}});
+  const j = await r.json().catch(() => ({}));
+  if (r.status === 401) { locked(true); throw new Error('access token needed'); }
+  if (!r.ok) throw new Error(j.error || r.status + ' ' + r.statusText);
+  return j;
+}
+$('unlock').onclick = async () => {
+  token = $('token').value.trim();
+  try {
+    await api('status');
+    try { localStorage.setItem('blegw_token', token); } catch (e) {}
+    $('token').value = ''; $('loginmsg').textContent = ''; locked(false);
+    loadConfig(); refreshStatus(); refreshDevices();
+  } catch (e) { $('loginmsg').innerHTML = '<span class="bad">That token was not accepted.</span>'; }
+};
+$('token').onkeydown = e => { if (e.key === 'Enter') $('unlock').click(); };
+$('forget').onclick = () => {
+  token = '';
+  try { localStorage.removeItem('blegw_token'); } catch (e) {}
+  location.reload();
+};
+
+async function refreshStatus() {
+  try {
+    const s = await api('status');
+    locked(false);
+    $('nid').textContent = s.node_id; document.title = s.node_id;
+    $('ver').textContent = `fw ${s.firmware.version}`;
+    $('conn').innerHTML = '<span class="ok">● online</span>';
+    const w = s.wifi;
+    const q = w.rssi > -60 ? 'ok' : w.rssi > -75 ? 'warn' : 'bad';
+    dl($('wifi'), [
+      ['State', w.state + (w.provisioning_ap ? ' (setup AP on)' : ''), w.state === 'connected' ? 'ok' : 'warn'],
+      ['Network', esc(w.ssid || '-')], ['IP', w.ip], ['Signal', w.state === 'connected' ? w.rssi + ' dBm' : '-', q],
+      ['Channel', w.channel || '-'], ['Connected for', w.connected_s ? dur(w.connected_s) : '-'], ['Drops since boot', w.disconnects]]);
+    const b = s.ble;
+    dl($('ble'), [
+      ['Scanning', b.scanning ? 'yes (passive)' : 'NO', b.scanning ? 'ok' : 'bad'],
+      ['Adverts / s', b.adv_per_s], ['Adverts total', b.adv_total.toLocaleString()],
+      ['Devices tracked', `${b.devices} / ${b.capacity}`], ['Scan restarts', b.scan_restarts, b.scan_restarts ? 'warn' : '']]);
+    const m = s.memory;
+    dl($('sys'), [
+      ['Chip', `${s.chip.model} ${s.chip.revision}, ${s.chip.cores} cores`], ['MAC', s.mac],
+      ['Uptime', dur(s.uptime_s)], ['Last reset', s.reset_reason, /panic|watchdog|brownout/.test(s.reset_reason) ? 'bad' : ''],
+      ['Free heap', `${(m.heap_free/1024).toFixed(0)} KB (min ${(m.heap_min/1024).toFixed(0)} KB)`],
+      ['Largest block', `${(m.largest_block/1024).toFixed(0)} KB`]]);
+    const q2 = s.mqtt;
+    dl($('mqtt'), [
+      ['State', q2.state + (q2.state === 'connected' ? ` (${dur(q2.connected_s)})` : ''), q2.state === 'connected' ? 'ok' : q2.state === 'off' ? '' : 'warn'],
+      ['Broker', esc(q2.uri || 'not set')], ['Topics', esc(q2.topic_prefix) + '…'],
+      ['Published', `${q2.published.toLocaleString()} msgs, ${q2.connects} connects` + (q2.publish_failed ? `, ${q2.publish_failed} failed` : '')],
+      ['Tracked adverts', `${b.track_queued.toLocaleString()} via ${b.track_rules} rule(s)` + (b.track_dropped ? `, ${b.track_dropped} dropped` : ''), b.track_dropped ? 'warn' : ''],
+      ['Clock', s.time.synced ? new Date(s.time.epoch_ms).toLocaleTimeString() : 'not synced', s.time.synced ? '' : 'warn'],
+      ...(q2.last_error ? [['Last error', esc(q2.last_error), 'bad']] : [])]);
+    const f = s.firmware;
+    dl($('fw'), [
+      ['Version', `${esc(f.project)} ${esc(f.version)}`], ['Built', esc(f.built)], ['ESP-IDF', esc(f.idf)],
+      ['Running slot', f.partition + (f.pending_verify ? ' (pending verify)' : ''), f.pending_verify ? 'warn' : ''],
+      ['OTA status', esc(f.ota_status)]]);
+  } catch (e) {
+    if ($('login').hidden) $('conn').innerHTML = '<span class="bad">● offline</span>';
+    else fetch('/api/v1/info').then(r => r.json()).then(i => {
+      $('nid').textContent = i.node_id; document.title = i.node_id;
+      $('ver').textContent = `fw ${i.fw}`; $('conn').innerHTML = '<span class="warn">● locked</span>';
+    }).catch(() => {});
+  }
+}
+
+async function refreshDevices() {
+  try { devices = await api('devices?max_age=300'); renderDevices(); } catch (e) {}
+}
+
+function renderDevices() {
+  const f = $('filter').value.trim().toLowerCase();
+  let rows = devices.map(d => ({...d, rate: d.seen_s > 5 ? d.count / d.seen_s * 60 : null}))
+    .filter(d => !f || (d.mac + ' ' + d.name + ' ' + d.adv).toLowerCase().includes(f));
+  rows.sort((a, b) => {
+    const x = a[sortKey], y = b[sortKey];
+    return (typeof x === 'string' ? x.localeCompare(y) : (x ?? -1e9) - (y ?? -1e9)) * sortDir;
+  });
+  $('devcount').textContent = `(${rows.length})`;
+  $('devs').innerHTML = rows.map(d => {
+    const w = Math.max(2, Math.min(60, (d.rssi_avg + 100) * 1.0));
+    return `<tr><td>${d.mac}<br><small class="ver">${d.addr_type}${d.tracked ? ' · <span class="ok">tracked</span>' : ''}</small></td><td>${esc(d.name)}</td>
+      <td><span class="bar" style="width:${w}px"></span>${d.rssi}</td><td>${d.rssi_avg.toFixed(0)}</td>
+      <td>${d.count}</td><td>${d.rate == null ? '-' : d.rate.toFixed(0)}</td>
+      <td>${(d.age_ms/1000).toFixed(1)} s</td><td class="adv">${d.adv}</td></tr>`;
+  }).join('');
+}
+
+document.querySelectorAll('th[data-k]').forEach(th => th.onclick = () => {
+  const k = th.dataset.k; sortDir = k === sortKey ? -sortDir : (typeof (devices[0]||{})[k] === 'string' ? 1 : -1);
+  sortKey = k; renderDevices();
+});
+$('filter').oninput = renderDevices;
+
+function waitForReboot(msgEl, prefix) {
+  let tries = 0;
+  const t = setInterval(async () => {
+    tries++;
+    try {
+      const s = await api('status');
+      clearInterval(t);
+      msgEl.innerHTML = `<span class="ok">${prefix} Back online: fw ${esc(s.firmware.version)} on ${s.firmware.partition}.</span>`;
+      refreshStatus();
+    } catch (e) { msgEl.textContent = `${prefix} Waiting for the node to come back… (${tries * 2} s)`; }
+  }, 2000);
+}
+
+$('upload').onclick = () => {
+  const file = $('file').files[0];
+  if (!file) { $('otamsg').textContent = 'Choose a .bin file first.'; return; }
+  const xhr = new XMLHttpRequest();
+  $('prog').hidden = false; $('upload').disabled = true;
+  xhr.upload.onprogress = e => { $('prog').value = e.loaded / e.total; $('otamsg').textContent = `Uploading ${(e.loaded/1024).toFixed(0)} / ${(e.total/1024).toFixed(0)} KB…`; };
+  xhr.onload = () => {
+    $('upload').disabled = false;
+    let j = {}; try { j = JSON.parse(xhr.responseText); } catch (e) {}
+    if (xhr.status === 200) { $('otamsg').textContent = `Installed ${j.version} in ${(j.ms/1000).toFixed(1)} s, rebooting…`; setTimeout(() => waitForReboot($('otamsg'), `Installed ${esc(j.version)}.`), 3000); }
+    else $('otamsg').innerHTML = `<span class="bad">Failed: ${esc(j.error || xhr.status)}</span>`;
+  };
+  xhr.onerror = () => { $('upload').disabled = false; $('otamsg').innerHTML = '<span class="bad">Upload failed (connection lost).</span>'; };
+  xhr.open('POST', '/api/v1/ota');
+  xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+  if (token) xhr.setRequestHeader('Authorization', 'Bearer ' + token);
+  xhr.send(file);
+};
+
+$('pull').onclick = async () => {
+  try {
+    const body = {url: $('url').value.trim()};
+    if ($('urlsha').value.trim()) body.sha256 = $('urlsha').value.trim();
+    await api('ota/url', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+    $('otamsg').textContent = 'Node is downloading the image… watch "OTA status".';
+    setTimeout(() => waitForReboot($('otamsg'), ''), 5000);
+  } catch (e) { $('otamsg').innerHTML = `<span class="bad">${esc(e.message)}</span>`; }
+};
+
+$('scan').onclick = async () => {
+  $('nets').textContent = 'Scanning…';
+  try {
+    const nets = await api('wifi/scan');
+    $('nets').innerHTML = nets.map(n => `<div data-s="${esc(n.ssid)}">${esc(n.ssid)} <small class="ver">${n.rssi} dBm, ch ${n.channel}${n.secure ? '' : ', open'}</small></div>`).join('') || 'No networks found.';
+    $('nets').querySelectorAll('div[data-s]').forEach(d => d.onclick = () => { $('ssid').value = d.dataset.s; $('pass').focus(); });
+  } catch (e) { $('nets').innerHTML = `<span class="bad">${esc(e.message)}</span>`; }
+};
+
+$('savewifi').onclick = async () => {
+  if (!$('ssid').value) { $('wifimsg').textContent = 'Enter the network name.'; return; }
+  try {
+    await api('wifi', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ssid: $('ssid').value, password: $('pass').value})});
+    $('wifimsg').textContent = 'Saved. The node is rebooting and will join that network. Find it at its new address on your LAN.';
+  } catch (e) { $('wifimsg').innerHTML = `<span class="bad">${esc(e.message)}</span>`; }
+};
+
+$('reboot').onclick = async () => {
+  if (!confirm('Reboot this node?')) return;
+  try { await api('reboot', {method: 'POST'}); waitForReboot($('otamsg'), 'Rebooted.'); } catch (e) {}
+};
+
+async function loadConfig() {
+  try {
+    const c = await api('config');
+    $('mq_uri').value = c.mqtt.uri; $('mq_user').value = c.mqtt.user; $('mq_pass').value = c.mqtt.pass;
+    $('nodename').value = c.name;
+    $('rules').value = JSON.stringify(c.track, null, 1);
+  } catch (e) {}
+}
+
+async function putConfig(body, msgEl, okText) {
+  try {
+    await api('config', {method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+    msgEl.innerHTML = `<span class="ok">${okText}</span>`; loadConfig(); refreshStatus();
+  } catch (e) { msgEl.innerHTML = `<span class="bad">${esc(e.message)}</span>`; }
+}
+
+$('savemqtt').onclick = () => putConfig(
+  {name: $('nodename').value, mqtt: {uri: $('mq_uri').value.trim(), user: $('mq_user').value, pass: $('mq_pass').value}},
+  $('mqttmsg'), 'Saved. Connecting…');
+
+$('saverules').onclick = () => {
+  let track;
+  try { track = JSON.parse($('rules').value || '[]'); } catch (e) { $('rulesmsg').innerHTML = '<span class="bad">Not valid JSON.</span>'; return; }
+  putConfig({track}, $('rulesmsg'), `Saved ${track.length} rule(s).`);
+};
+
+$('addcollar').onclick = () => {
+  let track = [];
+  try { track = JSON.parse($('rules').value || '[]'); } catch (e) {}
+  track.push({uuid: '20130001-0719-4b6e-be5d-158ab92fa5a4', report: 'all'});
+  $('rules').value = JSON.stringify(track, null, 1);
+  $('rulesmsg').textContent = 'Example added: matches a Tractive GPS collar by its advertised service UUID. Edit it for your own devices, then press Save rules.';
+};
+
+loadConfig(); refreshStatus(); refreshDevices();
+setInterval(refreshStatus, 3000);
+setInterval(refreshDevices, 3000);
+</script>
+</body>
+</html>

@@ -1,0 +1,18 @@
+{
+    "version": 0,
+    "require": {
+        "cockpit": "300"
+    },
+    "content-security-policy": "img-src 'self' data:",
+    "menu": {
+        "index": {
+            "label": "Dog Tracking",
+            "order": 117,
+            "keywords": [
+                {
+                    "matches": ["dog", "dogs", "collar", "tractive", "ble", "bluetooth", "gateway", "blegw", "yard", "map"]
+                }
+            ]
+        }
+    }
+}

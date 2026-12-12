@@ -1,0 +1,40 @@
+# Local, personal or secret
+.env
+**/deploy/secrets/
+.claude/
+*.local.ini
+*.local.ps1
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+*.egg-info/
+build/
+dist/
+*.db
+*.db-wal
+*.db-shm
+
+# Firmware (ESP-IDF / PlatformIO)
+firmware/**/.pio/
+firmware/**/build/
+firmware/**/managed_components/
+firmware/**/sdkconfig
+firmware/**/sdkconfig.old
+firmware/**/sdkconfig.esp32dev*
+firmware/**/host_test/**/a.out
+firmware/**/host_test/**/test_power
+
+# Tools
+tools/blescan/bin/
+tools/blescan/obj/
+tools/captures/
+
+# Editors / OS
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db

@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<!-- Dog Tracking: a Cockpit page (tab in the server's web console on :9090).
+     Data comes from the dogtrack server API on 127.0.0.1:8080 through Cockpit's bridge,
+     so it sits behind the Cockpit login. Cockpit's CSP forbids inline scripts/styles.
+     The dogtrack server also serves these files as a read-only view on the LAN. -->
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Dog Tracking</title>
+    <link rel="stylesheet" href="dogtrack.css">
+    <script src="../base1/cockpit.js"></script>
+    <script src="dogtrack.js" defer></script>
+</head>
+<body>
+    <header class="page-head">
+        <div class="title-row">
+            <h1>Dog Tracking</h1>
+            <div id="read-only-note" class="read-only-note small" hidden></div>
+            <div id="server-status" class="server-status"></div>
+            <span id="conn-live" class="visually-hidden" aria-live="polite"></span>
+        </div>
+        <nav class="tabs" role="tablist" aria-label="Dog Tracking sections">
+            <button type="button" role="tab" data-tab="overview" id="tab-btn-overview" aria-controls="tab-overview">Overview</button>
+            <button type="button" role="tab" data-tab="nodes" id="tab-btn-nodes" aria-controls="tab-nodes">Nodes</button>
+            <button type="button" role="tab" data-tab="alerts" id="tab-btn-alerts" aria-controls="tab-alerts">Alerts</button>
+            <button type="button" role="tab" data-tab="events" id="tab-btn-events" aria-controls="tab-events">Events</button>
+        </nav>
+    </header>
+
+    <div id="banner" class="banner" role="alert" hidden></div>
+    <div id="notice" role="status"></div>
+
+    <main>
+        <section id="tab-overview" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-overview">
+            <div id="overview-grid" class="overview">
+                <div class="ov-col">
+                <div class="card map-card">
+                    <div class="card-head">
+                        <h2>Yard</h2>
+                        <div class="map-tools">
+                            <label>Heatmap
+                                <select id="heat-dog" aria-label="Dog shown on the heatmap"></select>
+                            </label>
+                            <select id="heat-hours" aria-label="Heatmap time range">
+                                <option value="0.5">last 30 min</option>
+                                <option value="1">last hour</option>
+                                <option value="6">last 6 h</option>
+                                <option value="24" selected>last 24 h</option>
+                                <option value="168">last 7 days</option>
+                            </select>
+                            <label class="check"><input id="heat-show" type="checkbox" checked> Show</label>
+                            <button id="calibrate" type="button" class="btn btn-secondary">Calibrate</button>
+                            <button id="edit-layout" type="button" class="btn btn-secondary">Edit layout</button>
+                        </div>
+                    </div>
+                    <div id="map-stage" class="map-stage">
+                        <img id="map-img" class="map-img" alt="Yard" hidden>
+                        <div id="map-blank" class="map-blank"></div>
+                        <canvas id="map-heat" class="map-heat" aria-hidden="true"></canvas>
+                        <div id="calib-spots" class="calib-spots"></div>
+                        <div id="map-markers" class="map-markers"></div>
+                        <div id="map-msg" class="map-msg" hidden></div>
+                    </div>
+                    <div class="map-foot">
+                        <div id="heat-legend" class="heat-legend">
+                            <span class="muted">Time spent</span>
+                            <span class="heat-ramp" id="heat-ramp"></span>
+                            <span class="muted">more</span>
+                        </div>
+                        <div id="map-note" class="muted small"></div>
+                    </div>
+                    <div id="edit-panel" class="edit-panel" hidden>
+                        <div class="edit-row">
+                            <div>
+                                <h3>Yard picture</h3>
+                                <p class="muted small">A photo, satellite screenshot or plan, seen from above. It is resized to 2400 px and stored on the server.</p>
+                            </div>
+                            <div class="edit-controls">
+                                <input id="img-file" type="file" accept="image/png,image/jpeg,image/webp" class="visually-hidden">
+                                <label for="img-file" class="btn btn-secondary">Choose image…</label>
+                                <span id="img-status" class="muted small" aria-live="polite"></span>
+                            </div>
+                        </div>
+                        <div class="edit-row">
+                            <div>
+                                <h3>Yard width</h3>
+                                <p class="muted small">Optional: how many metres the picture spans left to right. Calibration accuracy is then shown in metres.</p>
+                            </div>
+                            <div class="edit-controls">
+                                <input id="yard-width" type="number" min="1" max="10000" step="0.5" inputmode="decimal" aria-label="Yard width in metres"> <span class="muted">m</span>
+                                <button id="yard-width-save" type="button" class="btn btn-secondary">Save</button>
+                            </div>
+                        </div>
+                        <div>
+                            <h3>Gateways</h3>
+                            <p class="muted small">Choose <b>Place</b>, then click the gateway's spot on the map. Drag a placed gateway to move it.</p>
+                            <div id="edit-nodes"></div>
+                        </div>
+                        <div class="edit-done"><button id="edit-done" type="button" class="btn btn-primary">Done</button></div>
+                    </div>
+                    <div id="calib-panel" class="edit-panel" hidden>
+                        <div class="edit-row">
+                            <div>
+                                <h3>Calibrate positions</h3>
+                                <p class="muted small">This teaches the server what each part of the yard sounds like to the gateways.
+                                    Put the collar down at a spot you can find on the map, at about a dog's height. Click that spot on the map,
+                                    then step a few metres away and wait while it records. Do the same every 4–5 metres across the yard,
+                                    including the edges and corners. Positions switch to the calibration once there are enough spots.
+                                    After moving a gateway, choose <b>Start over</b> and walk the yard again.</p>
+                            </div>
+                            <div class="edit-controls">
+                                <label>Collar <select id="calib-collar" aria-label="Collar used for calibration"></select></label>
+                            </div>
+                        </div>
+                        <div id="calib-status" class="calib-status"></div>
+                        <span id="calib-live" class="visually-hidden" aria-live="polite"></span>
+                        <div id="calib-warnings"></div>
+                        <div id="calib-list"></div>
+                        <div class="edit-done">
+                            <button id="calib-clear" type="button" class="btn btn-link">Start over</button>
+                            <button id="calib-done" type="button" class="btn btn-primary">Done</button>
+                        </div>
+                    </div>
+                </div>
+                </div>
+                <aside class="side">
+                    <div class="card">
+                        <div class="card-head"><h2>Collars</h2><span id="collar-summary" class="muted"></span></div>
+                        <div id="collars"></div>
+                    </div>
+                    <div class="card">
+                        <div class="card-head"><h2>Gateways</h2><span id="node-summary" class="muted"></span></div>
+                        <div id="gateways"></div>
+                    </div>
+                </aside>
+                <div class="ov-col">
+                    <div class="card">
+                        <div class="card-head"><h2>Recent events</h2></div>
+                        <div id="ov-events"></div>
+                    </div>
+                </div>
+            </div>
+        </section>
+        <section id="tab-nodes" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-nodes" hidden>
+            <div id="adopt-card" class="card adopt-card" hidden>
+                <div class="card-head"><h2>Add gateways</h2>
+                    <span class="muted">A gateway can only connect once it is adopted: that gives it its own broker login and an access token for its web page.</span></div>
+                <div class="toolbar">
+                    <button id="scan-btn" type="button" class="btn btn-secondary">Find gateways</button>
+                    <span class="muted">or</span>
+                    <input id="adopt-host" type="text" inputmode="decimal" placeholder="Gateway address, e.g. 192.168.1.50" aria-label="Gateway IP address" autocomplete="off">
+                    <button id="adopt-btn" type="button" class="btn btn-primary">Adopt</button>
+                </div>
+                <div id="adopt-msg" class="small" aria-live="polite"></div>
+                <div id="scan-results"></div>
+            </div>
+            <div id="nodes-body"></div>
+        </section>
+        <section id="tab-alerts" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-alerts" hidden>
+            <div class="card">
+                <div class="card-head"><h2>Notifications to phones</h2><span id="alerts-state"></span></div>
+                <p class="muted small">The server watches every named dog. When no gateway has heard a dog for the time set below, it sends an urgent
+                    notification through <b>ntfy</b> to every phone subscribed to the topic, a reminder later on, and a notice when the dog is heard again.
+                    It also tells you when a gateway goes offline. Alerts are listed below and on the Events tab even while notifications are off.</p>
+                <form id="alerts-form" class="alerts-form" autocomplete="off">
+                    <label class="check"><input id="al-enabled" type="checkbox"> Send notifications to phones</label>
+                    <div class="form-grid">
+                        <label for="al-url">ntfy server</label>
+                        <div><input id="al-url" type="url" required maxlength="200" placeholder="https://ntfy.sh">
+                            <div class="muted small">https://ntfy.sh is the free public server. A self-hosted ntfy server works too.</div></div>
+                        <label for="al-topic">Topic</label>
+                        <div class="row"><input id="al-topic" type="text" maxlength="64" pattern="[A-Za-z0-9_\-]*" spellcheck="false" class="mono">
+                            <button id="al-newtopic" type="button" class="btn btn-secondary">Make a new topic</button>
+                            <div class="muted small full">Anyone who knows the topic name can read these notifications, so keep it long and random, like a password.</div></div>
+                        <label for="al-token">Access token</label>
+                        <div class="row"><input id="al-token" type="password" maxlength="200" spellcheck="false" placeholder="optional">
+                            <button id="al-token-clear" type="button" class="btn btn-link" hidden>Remove</button>
+                            <div class="muted small full">Only needed for a reserved topic or a server with logins. It's stored on the server and never shown again.</div></div>
+                        <label for="al-click">Open when tapped</label>
+                        <div><input id="al-click" type="url" maxlength="300" placeholder="optional, e.g. the read-only map">
+                            <div class="muted small">It only opens on the home network.</div></div>
+                        <label for="al-absent">Dog not heard for</label>
+                        <div><input id="al-absent" type="number" min="1" max="60" step="1" required> <span class="muted">minutes</span></div>
+                        <label for="al-remind">Remind every</label>
+                        <div><input id="al-remind" type="number" min="2" max="120" step="1" required> <span class="muted">minutes, up to</span>
+                            <input id="al-maxrem" type="number" min="0" max="10" step="1" required aria-label="Number of reminders"> <span class="muted">times</span></div>
+                        <label for="al-gw">Gateway offline for</label>
+                        <div><input id="al-gw" type="number" min="1" max="60" step="1" required> <span class="muted">minutes</span></div>
+                    </div>
+                    <div class="toolbar">
+                        <button type="submit" class="btn btn-primary">Save</button>
+                        <button id="al-test" type="button" class="btn btn-secondary">Send a test</button>
+                        <span id="alerts-msg" class="small" aria-live="polite"></span>
+                    </div>
+                </form>
+            </div>
+            <div class="card">
+                <div class="card-head"><h2>Set up a phone</h2></div>
+                <ol class="steps">
+                    <li>Install <b>ntfy</b> from Google Play or F-Droid.</li>
+                    <li>In ntfy, tap <b>+</b> and enter the topic above. For a server other than ntfy.sh, tick <i>Use another server</i> and enter its address.
+                        <span id="al-sublink"></span></li>
+                    <li>So an alert gets through at night: open Android <i>Settings → Apps → ntfy → Notifications</i>, choose the
+                        <i>Max priority</i> category and turn on <i>Override Do Not Disturb</i>.</li>
+                    <li>Choose <b>Send a test</b> above and check that it arrives on each phone.</li>
+                </ol>
+            </div>
+            <div id="checks-card" class="card">
+                <div class="card-head"><h2>Collar checks</h2><span id="checks-state"></span></div>
+                <p class="muted small">Now and then the gateway that hears a collar best connects to it for a few seconds to read its battery level.
+                    The collar goes quiet for every gateway while it's connected, so a check only runs while the dog is at home and heard,
+                    never while it's missing or on a walk, and one collar at a time. Needs gateway firmware 0.4.0 or later.</p>
+                <form id="checks-form" class="alerts-form" autocomplete="off">
+                    <div class="form-grid">
+                        <label for="ck-every">Check each collar every</label>
+                        <div><input id="ck-every" type="number" min="0" max="1440" step="1" required> <span class="muted">minutes (0 = off, otherwise 10 or more)</span></div>
+                        <label for="ck-low">Battery low alert at</label>
+                        <div><input id="ck-low" type="number" min="5" max="50" step="1" required> <span class="muted">% or below</span></div>
+                    </div>
+                    <div class="toolbar">
+                        <button type="submit" class="btn btn-primary">Save</button>
+                        <span id="checks-msg" class="small" aria-live="polite"></span>
+                    </div>
+                </form>
+                <div id="checks-recent"></div>
+            </div>
+            <div class="card">
+                <div class="card-head"><h2>Recent alerts</h2><span id="alerts-delivery" class="muted small"></span></div>
+                <div id="alerts-recent"></div>
+            </div>
+        </section>
+        <section id="tab-events" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-events" hidden></section>
+    </main>
+</body>
+</html>

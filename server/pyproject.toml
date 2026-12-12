@@ -1,0 +1,52 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "dogtrack"
+dynamic = ["version"]
+description = "Dog tracking server: MQTT ingest from ESP32 BLE gateways, collar positioning on a yard map, and 'dog may have left the yard' alerts"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.10"
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Framework :: FastAPI",
+    "Intended Audience :: End Users/Desktop",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Home Automation",
+]
+dependencies = [
+    "fastapi>=0.115,<1",
+    "pydantic>=2.7,<3",
+    "uvicorn>=0.32,<1",
+    "paho-mqtt>=2.1,<3",
+]
+
+[project.urls]
+Homepage = "https://github.com/cdrose/dog-track"
+Issues = "https://github.com/cdrose/dog-track/issues"
+
+[project.optional-dependencies]
+test = ["pytest>=8,<9", "httpx>=0.27,<1"]
+
+[project.scripts]
+dogtrack = "dogtrack.__main__:main"
+
+[tool.setuptools.dynamic]
+version = { attr = "dogtrack.__version__" }
+
+[tool.setuptools.packages.find]
+include = ["dogtrack*"]
+
+[tool.setuptools.package-data]
+dogtrack = ["demo_yard.png"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = [".", "tests"]
