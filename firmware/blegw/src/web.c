@@ -16,7 +16,7 @@
 //                              the session ends (up to its TTL, at most 60 s)
 //   GET  /api/v1/power         battery/panel voltages and power mode (power.c)
 //   POST /api/v1/power         {"stay_awake_min":N}  hold off deep sleep for N minutes (0 cancels)
-//   GET  /api/v1/adc           diagnostic: raw and calibrated mV on every ADC1 pin (GPIO32-39)
+//   GET  /api/v1/adc           diagnostic: raw and calibrated mV on every ADC1 pin (GPIO32-39; GPIO1-4 on a C3)
 //   + the OTA endpoints in ota.c
 //
 // Once the node is adopted, everything under /api/v1 except /info needs the access token (auth.c).

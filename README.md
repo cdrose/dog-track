@@ -88,7 +88,7 @@ Demo alerts are recorded on the page but never pushed to phones.
 **What you need**
 
 - A Linux machine that's always on (home server, NAS, Raspberry Pi 4/5) with Docker, ideally with Cockpit.
-- Two to four ESP32 boards (any classic ESP32 dev board; about US$5 each) with USB power, placed around the yard.
+- Two to four ESP32 boards (any classic ESP32 or ESP32-C3 dev board with 4 MB of flash; about US$5 each) with USB power, placed around the yard.
   Three or more around the area give useful positions; one is enough for "is the dog home?".
 - Collars that advertise over Bluetooth. Tractive GPS collars work out of the box; other collars or BLE tags need a
   small device profile (`server/dogtrack/ble/profiles.py`).

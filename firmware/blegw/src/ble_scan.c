@@ -471,17 +471,26 @@ static int cmp_rssi_desc(const void *a, const void *b)
     return ((const census_entry_t *)b)->rssi - ((const census_entry_t *)a)->rssi;
 }
 
-int ble_scan_census(census_entry_t *out, int max)
+int ble_scan_census(census_entry_t **out, int max)
 {
+    *out = NULL;
     if (!tables_ready())
         return 0;
-    int64_t now = esp_timer_get_time();
-    census_entry_t *all = malloc(MAX_DEVICES * sizeof *all);
-    if (!all)
+    // Size the list for what was heard, not for a full table: heap is short, above all on a C3.
+    int cap = 0;
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    for (int i = 0; i < s_ndevs; i++)
+        cap += s_devs[i].count != s_devs[i].c_count0;
+    xSemaphoreGive(s_lock);
+    if (!cap)
         return 0;
+    census_entry_t *all = malloc(cap * sizeof *all);
+    if (!all)
+        return -1;
+    int64_t now = esp_timer_get_time();
     int n = 0;
     xSemaphoreTake(s_lock, portMAX_DELAY);
-    for (int i = 0; i < s_ndevs; i++) {
+    for (int i = 0; i < s_ndevs && n < cap; i++) {    // one first heard just now can wait for the next census
         dev_entry_t *e = &s_devs[i];
         uint32_t heard = e->count - e->c_count0;
         if (!heard)
@@ -510,26 +519,25 @@ int ble_scan_census(census_entry_t *out, int max)
     qsort(all, n, sizeof *all, cmp_rssi_desc);
     if (n > max)
         n = max;
-    memcpy(out, all, n * sizeof *all);
     // Close the window only for the entries we report; the rest keep accumulating.
     xSemaphoreTake(s_lock, portMAX_DELAY);
     for (int k = 0; k < n; k++) {
-        if (out[k].idx >= s_ndevs)
+        if (all[k].idx >= s_ndevs)
             continue;
-        dev_entry_t *e = &s_devs[out[k].idx];
-        bool same = e->addr_type == out[k].addr_type;   // the slot may have been reused meanwhile
+        dev_entry_t *e = &s_devs[all[k].idx];
+        bool same = e->addr_type == all[k].addr_type;   // the slot may have been reused meanwhile
         for (int b = 0; b < 6 && same; b++)
-            same = e->addr[5 - b] == out[k].addr[b];
+            same = e->addr[5 - b] == all[k].addr[b];
         if (!same)
             continue;
         e->c_count0 = e->count;
         e->c_rmin = 127;
         e->c_rmax = -127;
-        if (out[k].plen)
-            e->c_hash = out[k].hash;
+        if (all[k].plen)
+            e->c_hash = all[k].hash;
     }
     xSemaphoreGive(s_lock);
-    free(all);
+    *out = all;
     return n;
 }
 
@@ -548,24 +556,23 @@ esp_err_t ble_scan_send_devices_json(httpd_req_t *req, uint32_t max_age_s)
 {
     if (!tables_ready())
         return web_send_error(req, "503 Service Unavailable", "Bluetooth did not start");
-    // Snapshot the table so the scanner isn't blocked while the response trickles out.
-    dev_entry_t *snap = malloc(MAX_DEVICES * sizeof *snap);
-    if (!snap)
-        return web_send_error(req, "503 Service Unavailable", "out of memory");
-    xSemaphoreTake(s_lock, portMAX_DELAY);
-    uint16_t n = s_ndevs;
-    memcpy(snap, s_devs, n * sizeof *snap);
-    xSemaphoreGive(s_lock);
-
-    int64_t now = esp_timer_get_time();
     httpd_resp_set_type(req, "application/json");
     httpd_resp_set_hdr(req, "Cache-Control", "no-store");
     char line[440];
     bool first = true;
     httpd_resp_send_chunk(req, "[", 1);
-    for (int i = 0; i < n; i++) {
-        dev_entry_t *e = &snap[i];
-        uint32_t age_ms = (uint32_t)((now - e->last_us) / 1000);
+    // Copy one entry at a time: the scanner isn't blocked while the response trickles out, and a full
+    // copy of the table (15 KB) wouldn't fit in a C3's heap. Entries stay in their slots.
+    for (int i = 0;; i++) {
+        dev_entry_t copy, *e = &copy;
+        xSemaphoreTake(s_lock, portMAX_DELAY);
+        bool more = i < s_ndevs;
+        if (more)
+            copy = s_devs[i];
+        xSemaphoreGive(s_lock);
+        if (!more)
+            break;
+        uint32_t age_ms = (uint32_t)((esp_timer_get_time() - e->last_us) / 1000);
         if (max_age_s && age_ms > max_age_s * 1000)
             continue;
         char hex[BLE_ADV_MAX * 2 + 1], mac[18];
@@ -584,7 +591,6 @@ esp_err_t ble_scan_send_devices_json(httpd_req_t *req, uint32_t max_age_s)
         if (httpd_resp_send_chunk(req, line, len) != ESP_OK)
             break;
     }
-    free(snap);
     httpd_resp_send_chunk(req, "]", 1);
     return httpd_resp_send_chunk(req, NULL, 0);
 }

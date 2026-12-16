@@ -5,6 +5,21 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include "esp_err.h"
+#if __has_include("sdkconfig.h")     // absent in the host tests, which build as a classic ESP32
+#include "sdkconfig.h"
+#endif
+
+// What differs between the supported chips: the pins ADC1 can read (ADC2 can't be used while Wi-Fi is
+// on) and the BOOT button. GPIO0 is an ADC1 pin on the C3 too, but 0 means "not fitted" in the config.
+#if CONFIG_IDF_TARGET_ESP32C3
+#define ADC_PIN_MIN   1
+#define ADC_PIN_MAX   4
+#define BOOT_BTN_GPIO 9
+#else
+#define ADC_PIN_MIN   32
+#define ADC_PIN_MAX   39
+#define BOOT_BTN_GPIO 0
+#endif
 
 #define CFG_MAX_RULES 16
 #define CFG_JSON_MAX  4000        // NVS string limit (including the terminator) for the stored JSON
@@ -32,7 +47,7 @@ typedef struct {
 // Solar/battery power management (power.c). Local-only: pins and divider ratios belong to the
 // board's wiring, so the server's config topic never changes them. All off by default.
 typedef struct {
-    uint8_t batt_pin, panel_pin;   // ADC1 GPIO (32..39); 0 = not fitted
+    uint8_t batt_pin, panel_pin;   // ADC1 GPIO (ADC_PIN_MIN..MAX); 0 = not fitted
     float batt_ratio, panel_ratio; // divider: input volts per pin volt, e.g. 2.0 for 1M/1M
     bool sleep;                    // allow deep sleep (night / survival / eco modes); false = monitor only
     float dark_v, light_v;         // panel below dark_v = night; above light_v = day (hysteresis)

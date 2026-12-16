@@ -12,7 +12,7 @@ The firmware knows nothing about any particular device: what to track and what t
 
 ## Hardware
 
-- **Any classic ESP32 board with 4 MB of flash** (ESP32-WROOM-32 / ESP32-DevKitC style dev boards). Other ESP32 variants (S2, S3, C3, ...) are not targeted. The partition table ([partitions.csv](partitions.csv)) has two 1.875 MB OTA slots and a 64 KB coredump area, with no factory app.
+- **Any classic ESP32 board with 4 MB of flash** (ESP32-WROOM-32 / ESP32-DevKitC style dev boards). **ESP32-C3 boards with 4 MB of flash** also work, with their own build (`-e esp32c3`). Wi-Fi setup, BLE scanning, GATT sessions, MQTT and OTA updates are tested on one; the solar/battery features are not. Other variants (S2, S3, C6, ...) are not targeted. The partition table ([partitions.csv](partitions.csv)) has two 1.875 MB OTA slots and a 64 KB coredump area, with no factory app.
 - Mains-powered nodes need nothing else: a USB supply is enough.
 - **Solar build** (optional): an ESP32 board powered from an 18650 Li-ion cell through a TP4056 charger module fed by a small solar panel, plus two resistor dividers into ADC1 pins: the **battery** into **GPIO35** (two equal resistors, e.g. 1 MΩ over 1 MΩ, ratio ~2.0) and the **panel** into **GPIO34** (e.g. 1 MΩ over 330 kΩ, ratio ~4.03). Only ADC1 pins (GPIO32–39) work: ADC2 can't be read while Wi-Fi is on. See [Solar/battery power](#solarbattery-power).
 
@@ -76,7 +76,7 @@ POST /api/v1/claim  {"token": "<32-128 printable characters>", "mqtt": {"uri": "
 - The `mqtt` part sets the node's own broker account. The dogtrack server creates one account per node, limited by ACL to `blegw/v1/<node id>/#`.
 - **Claim window:** an unadopted node accepts a claim only during the **first 30 minutes after boot**; after that it answers 403. Power-cycle (or reset) it to reopen the window. This keeps a forgotten unadopted node from being taken over later.
 - An adopted node can be **re-keyed** at any time by a claim that carries its current token.
-- **Lost token** (e.g. the server's database is gone): hold the **BOOT button (GPIO0) for 10 s**. The node forgets the token and its MQTT login and reboots unadopted (Wi-Fi is kept); adopt it again.
+- **Lost token** (e.g. the server's database is gone): hold the **BOOT button (GPIO0, or GPIO9 on a C3) for 10 s**. The node forgets the token and its MQTT login and reboots unadopted (Wi-Fi is kept); adopt it again.
 
 The status page asks for the token when the API answers 401 (the server's gateway page shows it) and keeps it in that browser's local storage.
 
@@ -102,7 +102,7 @@ All endpoints except `/` and `/api/v1/info` need the access token once the node 
 | POST | `/api/v1/ota/url` | `{"url":"http(s)://...","sha256":"<hex, optional>"}`: the node downloads and installs the image |
 | GET | `/api/v1/power` | Battery and panel voltage, power mode, why it isn't sleeping |
 | POST | `/api/v1/power` | `{"stay_awake_min": N}`: hold off deep sleep for N minutes (max 720; 0 cancels) |
-| GET | `/api/v1/adc` | Diagnostic: raw value and calibrated mV on every ADC1 pin (GPIO32–39), to find the wiring and any on-board divider. Raw 4095 = above range (~3.1 V); calibration is rough above ~2.45 V. Don't use it on a board that drives GPIO32–39 as digital pins |
+| GET | `/api/v1/adc` | Diagnostic: raw value and calibrated mV on every ADC1 pin (GPIO32–39; GPIO1–4 on a C3), to find the wiring and any on-board divider. Raw 4095 = above range (~3.1 V); calibration is rough above ~2.45 V. Don't use it on a board that drives GPIO32–39 as digital pins |
 
 mDNS: the node is `blegw-xxxxxx.local` and advertises `_http._tcp` and `_blegw._tcp` (TXT `id`, `fw`, `api`).
 
@@ -222,7 +222,7 @@ Config (`PUT /api/v1/config`; local only, the MQTT config topic can't change it)
 
 | Key | Range | Meaning |
 |---|---|---|
-| `batt.pin`, `panel.pin` | 0 or 32–39 | ADC1 GPIO of the divider (e.g. 35 and 34 on the solar build) |
+| `batt.pin`, `panel.pin` | 0 or 32–39 (C3: 0 or 1–4) | ADC1 GPIO of the divider (e.g. 35 and 34 on the solar build) |
 | `batt.ratio`, `panel.ratio` | 1–20 | Divider input volts per pin volt: 2.0 for 1 MΩ over 1 MΩ, 4.03 for 1 MΩ over 330 kΩ |
 | `panel.dark_v`, `panel.light_v` | 0–30 V | Night below `dark_v`, day above `light_v` (`dark_v < light_v`) |
 | `sleep` | bool | Allow deep sleep (eco, night, survival). Needs a battery pin. `false` = monitor only |
@@ -256,6 +256,8 @@ Bump `PROJECT_VER` in [CMakeLists.txt](CMakeLists.txt) so you can tell builds ap
 - **curl:** `curl --data-binary @firmware.bin -H "X-SHA256: $(sha256sum firmware.bin | cut -d' ' -f1)" http://<host>/api/v1/ota`
 - **Pull:** `POST /api/v1/ota/url {"url":"http://192.168.1.10:8000/fw/blegw-0.7.0.bin","sha256":"<hex>"}`, or the MQTT command `{"op":"ota","args":{"url":"...","sha256":"<hex>"}}`.
 
+**Images are per chip:** send a C3 node the `esp32c3` image and a classic ESP32 the `esp32dev` one.
+
 **Integrity:** `sha256` is the digest of the whole `.bin` file. When it is given, the node reads the written image back from flash and makes it the boot image only if the digest matches. Uploads are also checked to be ESP32 app images built as `blegw` (`?force=1` skips the name check). An `https://` pull verifies the server against the built-in CA bundle. **A plain `http://` pull without `sha256` trusts the network path completely: use that only on a trusted network.** Images are not signed.
 
 **Rollback:** a new image boots "pending verify". It must reach Wi-Fi and serve HTTP within 2 minutes and, when a broker is configured, then connect to MQTT within another 2 minutes; otherwise it is marked invalid and the bootloader returns to the previous image.
@@ -274,6 +276,7 @@ Bump `PROJECT_VER` in [CMakeLists.txt](CMakeLists.txt) so you can tell builds ap
 
 | Version | Changes |
 |---|---|
+| 0.7.1 | ESP32-C3 build; census and device list use far less memory (on a C3 they ran out: empty censuses, "out of memory" on `/api/v1/devices`) |
 | 0.7.0 | Config: consistent snapshots across tasks; save failures and configs over the NVS limit are rejected (old config kept); `mqtts://` refused; node names restricted to `[A-Za-z0-9 _.-]`; `census_max` capped at the 128-entry device table. OTA: optional SHA-256 check for uploads and pulls; atomic busy flag. Security: claim only within 30 min of boot on an unadopted node; Wi-Fi requires WPA2-PSK or better when a password is stored; URLs logged or shown in `/status` without credentials or query. MQTT: one task does all publishing (client handle guarded); oversize or dropped incoming messages reported on `cmd/result`. Robustness: bounded JSON building, range checks, safe when Bluetooth fails to start. Build: portable PlatformIO config, `idf.py` support. Configs stored by earlier versions load unchanged (an invalid stored name is repaired, a stored `census_max` above 128 is capped, a stored `mqtts://` URI is kept but not connected) |
 | 0.6 | Eco power mode; robustness fixes for deep sleep and low-battery resets |
 | 0.5 | Solar/battery power management (night and survival deep sleep, stay-awake) |
@@ -285,7 +288,7 @@ Bump `PROJECT_VER` in [CMakeLists.txt](CMakeLists.txt) so you can tell builds ap
 ## Layout
 
 ```
-platformio.ini            envs: esp32dev (USB), esp32dev-ota (upload over Wi-Fi); optional platformio_local.ini
+platformio.ini            envs: esp32dev (USB), esp32c3 (USB), esp32dev-ota (upload over Wi-Fi); optional platformio_local.ini
 CMakeLists.txt            PROJECT_VER; adds src/ as a component for idf.py builds
 sdkconfig.defaults        every non-default build setting (sdkconfig.<env> is generated from it)
 partitions.csv            4 MB: NVS, two OTA slots, coredump

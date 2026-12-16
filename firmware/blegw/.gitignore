@@ -6,6 +6,7 @@ managed_components/
 sdkconfig
 sdkconfig.esp32dev
 sdkconfig.esp32dev-ota
+sdkconfig.esp32c3
 sdkconfig.old
 sdkconfig.*.old
 # machine-specific PlatformIO overrides (see platformio.ini)

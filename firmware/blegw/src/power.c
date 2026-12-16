@@ -130,10 +130,17 @@ static bool adc_unit_init(void)
         s_adc = NULL;
         return false;
     }
+#if ADC_CALI_SCHEME_CURVE_FITTING_SUPPORTED      // C3
+    const adc_cali_curve_fitting_config_t cc = {
+        .unit_id = ADC_UNIT_1, .atten = ADC_ATTEN_DB_12, .bitwidth = ADC_BITWIDTH_DEFAULT};
+    esp_err_t err = adc_cali_create_scheme_curve_fitting(&cc, &s_cali);
+#else                                            // classic ESP32
     const adc_cali_line_fitting_config_t lc = {
         .unit_id = ADC_UNIT_1, .atten = ADC_ATTEN_DB_12, .bitwidth = ADC_BITWIDTH_DEFAULT,
         .default_vref = 1100};   // early chips (e.g. ESP32 rev 1.0) have no Vref in eFuse
-    if (adc_cali_create_scheme_line_fitting(&lc, &s_cali) != ESP_OK) {
+    esp_err_t err = adc_cali_create_scheme_line_fitting(&lc, &s_cali);
+#endif
+    if (err != ESP_OK) {
         ESP_LOGW(TAG, "no ADC calibration: voltages will be rough");
         s_cali = NULL;
     }
@@ -452,9 +459,9 @@ int power_json(char *buf, size_t len)
                     (unsigned long)i.slept_s, (unsigned long)i.stay_awake_s);
 }
 
-// Diagnostic: every ADC1 pin (GPIO32-39), 12 dB attenuation, so wiring and any on-board divider
+// Diagnostic: every ADC1 pin (GPIO32-39; GPIO1-4 on a C3), 12 dB attenuation, so wiring and any on-board divider
 // can be found. Reading a pin turns it into an analogue input, so don't call this on a board that
-// uses GPIO32-39 for anything digital (the configured battery/panel pins are fine: they are set up
+// uses those pins for anything digital (the configured battery/panel pins are fine: they are set up
 // the same way). raw 4095 means the pin is above the range (~3.1 V); readings above ~2.45 V are rough.
 int power_adc_scan_json(char *buf, size_t len)
 {
@@ -464,12 +471,12 @@ int power_adc_scan_json(char *buf, size_t len)
         return snprintf(buf, len, "{\"error\":\"ADC1 init failed\"}");
     }
     size_t o = util_appendf(buf, len, 0, "{\"atten_db\":12,\"calibrated\":%s,\"pins\":[", s_cali ? "true" : "false");
-    for (int gpio = 32; gpio <= 39; gpio++) {
+    for (int gpio = ADC_PIN_MIN; gpio <= ADC_PIN_MAX; gpio++) {
         adc_channel_t ch;
         int raw = -1, mv = -1;
         if (channel_setup((uint8_t)gpio, &ch))
             read_pin(ch, &raw, &mv);
-        o = util_appendf(buf, len, o, "%s{\"gpio\":%d,\"raw\":%d,\"mv\":%d}", gpio > 32 ? "," : "", gpio, raw, mv);
+        o = util_appendf(buf, len, o, "%s{\"gpio\":%d,\"raw\":%d,\"mv\":%d}", gpio > ADC_PIN_MIN ? "," : "", gpio, raw, mv);
     }
     o = util_appendf(buf, len, o, "]}");
     unlock();

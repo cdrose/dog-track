@@ -90,7 +90,8 @@ void ble_scan_get_stats(ble_stats_t *out);
 // Wait up to wait_ms for the first sample, then take whatever else is queued (up to max).
 int ble_scan_track_drain(track_sample_t *out, int max, uint32_t wait_ms);
 // Devices heard since the last census, strongest first, at most max. Closes their census window.
-int ble_scan_census(census_entry_t *out, int max);
+// Returns how many, with the list in *out (free() it); -1 = out of memory, nothing was closed.
+int ble_scan_census(census_entry_t **out, int max);
 const char *ble_addr_type_str(uint8_t t);  // "public", "random", ...
 bool ble_scan_ready(void);                 // NimBLE host synced
 uint8_t ble_scan_own_addr_type(void);
@@ -167,7 +168,7 @@ esp_err_t power_start(void);
 void power_apply_cfg(void);          // config changed: re-read pins
 uint32_t power_stay_awake(uint32_t minutes);   // hold off sleep (0 cancels); returns the minutes granted
 int power_json(char *buf, size_t len);         // the info as a JSON object
-int power_adc_scan_json(char *buf, size_t len); // diagnostic: every ADC1 pin (GPIO32-39), raw + mV
+int power_adc_scan_json(char *buf, size_t len); // diagnostic: every ADC1 pin, raw + mV
 
 // ---- web.c -------------------------------------------------------------------
 esp_err_t web_start(void);

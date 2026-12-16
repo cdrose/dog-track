@@ -9,7 +9,7 @@
 // unadopted can't be taken over later by anyone on the network: power-cycle it to reopen the window.
 // An adopted node can always be re-keyed by a claim that carries its current token.
 //
-// Recovery: hold the BOOT button (GPIO0) for 10 s. That forgets the token and the MQTT credentials and
+// Recovery: hold the BOOT button (GPIO0; GPIO9 on a C3) for 10 s. That forgets the token and the MQTT credentials and
 // reboots; the node is then unclaimed again and can be re-adopted. Wi-Fi settings are kept.
 
 #include <string.h>
@@ -25,7 +25,7 @@
 
 static const char *TAG = "auth";
 
-#define RESET_GPIO      GPIO_NUM_0
+#define RESET_GPIO      ((gpio_num_t)BOOT_BTN_GPIO)
 #define RESET_HOLD_MS   10000
 #define CLAIM_WINDOW_S  (30 * 60)
 

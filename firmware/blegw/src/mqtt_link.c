@@ -224,10 +224,12 @@ static void publish_census(char *buf)
 {
     const node_cfg_t *c = s_cfg;
     int max = c->census_max < BLE_MAX_DEVICES ? c->census_max : BLE_MAX_DEVICES;
-    census_entry_t *e = malloc(max * sizeof *e);
-    if (!e)
+    census_entry_t *e;
+    int n = ble_scan_census(&e, max);
+    if (n < 0) {                    // don't report "nothing heard"; the next census covers this window too
+        ESP_LOGW(TAG, "out of memory: census skipped");
         return;
-    int n = ble_scan_census(e, max);
+    }
     int parts = n ? (n + CENSUS_PER_MSG - 1) / CENSUS_PER_MSG : 1;
     int64_t t = node_epoch_ms();
     for (int part = 0; part < parts; part++) {

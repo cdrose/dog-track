@@ -267,8 +267,8 @@ static bool get_adc_pin(const cJSON *o, uint8_t *dst, char *err, size_t el)
     if (!v)
         return true;
     // ADC1 only: ADC2 can't be read while Wi-Fi is on.
-    if (!cJSON_IsNumber(v) || (v->valueint != 0 && (v->valueint < 32 || v->valueint > 39))) {
-        snprintf(err, el, "power pin must be 0 (none) or an ADC1 GPIO 32..39");
+    if (!cJSON_IsNumber(v) || (v->valueint != 0 && (v->valueint < ADC_PIN_MIN || v->valueint > ADC_PIN_MAX))) {
+        snprintf(err, el, "power pin must be 0 (none) or an ADC1 GPIO %d..%d", ADC_PIN_MIN, ADC_PIN_MAX);
         return false;
     }
     *dst = (uint8_t)v->valueint;
