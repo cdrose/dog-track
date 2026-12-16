@@ -184,6 +184,32 @@ async def revoke(state, node_id: str) -> None:
                        (now, "node_revoked", "warning", node_id))
 
 
+def delete(state, node_id: str) -> None:
+    """Take a retired node off the list. It must be revoked (or never adopted) and not reporting. Its past
+    readings and events stay until they age out. The API token is kept, as in revoke()."""
+    r = state.conn.execute("SELECT n.name, n.state, (s.node_id IS NOT NULL AND s.revoked_at IS NULL) AS adopted "
+                           "FROM nodes n LEFT JOIN node_secrets s ON s.node_id = n.id WHERE n.id=?", (node_id,)).fetchone()
+    if not r:
+        raise AdoptError(404, "unknown node")
+    if r["adopted"]:
+        raise AdoptError(409, "still adopted: revoke it first")
+    if r["state"] in ("online", "sleeping"):
+        raise AdoptError(409, "still reporting: switch it off first, then try again in a minute")
+    if state.mqtt:
+        # The broker keeps the node's last status (its "offline" will) and replays it whenever this server
+        # connects, which would put the node back on the list: clear it, and the config kept for the node.
+        if not state.mqtt.connected:
+            raise AdoptError(503, "not connected to the broker: try again in a moment")
+        for topic in ("status", "config"):
+            if state.mqtt.publish(f"blegw/v1/{node_id}/{topic}", "", True, 1) is False:
+                raise AdoptError(503, "the broker didn't take the request: try again in a moment")
+    state.conn.execute("DELETE FROM ble_device_nodes WHERE node_id=?", (node_id,))
+    state.conn.execute("DELETE FROM nodes WHERE id=?", (node_id,))
+    state.ingest.forget_node(node_id)
+    state.conn.execute("INSERT INTO events(ts, kind, severity, node_id, payload) VALUES (?,?,?,?,?)",
+                       (now_ms(), "node_deleted", "info", node_id, json.dumps({"name": r["name"]})))
+
+
 async def scan(state) -> list[dict]:
     subnet = state.settings.node_subnet
     if not subnet:

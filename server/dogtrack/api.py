@@ -343,6 +343,17 @@ async def node_revoke(req: Request, node_id: str):
     return {"node_id": node_id, "revoked": True}
 
 
+@router.delete("/nodes/{node_id}")
+async def node_delete(req: Request, node_id: str):
+    """Take a retired node off the list: one that isn't adopted (any more) and isn't reporting. Its past
+    readings and events are kept. It comes back if it connects again."""
+    try:
+        nodeadmin.delete(req.app.state, node_id)
+    except nodeadmin.AdoptError as e:
+        raise _adopt_error(e)
+    return {"node_id": node_id, "deleted": True}
+
+
 @router.get("/dogs")
 async def dogs(req: Request):
     """Every collar seen, with its dog name, who hears it and its latest position estimate."""

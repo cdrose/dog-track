@@ -163,6 +163,55 @@ def test_adopt_gives_the_node_an_account_and_a_token(env):
     assert kinds.count("node_adopted") == 3 and "node_revoked" in kinds
 
 
+class FakeMqtt:
+    def __init__(self):
+        self.connected, self.sent = True, []
+
+    def publish(self, *args):
+        self.sent.append(args)
+        return True
+
+
+def test_delete_a_retired_node(env):
+    admin, broker, node, pub = env
+    app, nid = admin.app, "blegw-a1b2c3"
+    conn, mqtt = app.state.conn, FakeMqtt()
+    app.state.mqtt = mqtt
+    try:
+        assert admin.post("/api/v1/gateways/adopt", json={"host": "192.168.1.50"}).status_code == 200
+        app.state.ingest.handle(f"blegw/v1/{nid}/status", b'{"state":"online","name":"Porch"}')
+        conn.execute("INSERT INTO ble_device_nodes(addr, node_id) VALUES ('AA:BB', ?), ('AA:BB', 'blegw-0000ff')", (nid,))
+        conn.execute("INSERT INTO sightings_raw(ts, node_id, addr, rssi) VALUES (1, ?, 'AA:BB', -70)", (nid,))
+        url = f"/api/v1/nodes/{nid}"
+        assert pub.delete(url).status_code == 405                              # not on the read-only port
+        assert admin.delete("/api/v1/nodes/blegw-ffffff").status_code == 404
+        r = admin.delete(url)
+        assert r.status_code == 409 and "revoke" in r.json()["detail"]         # still adopted
+        assert admin.delete(url + "/access").status_code == 200
+        r = admin.delete(url)
+        assert r.status_code == 409 and "reporting" in r.json()["detail"]      # still online
+        app.state.ingest.handle(f"blegw/v1/{nid}/status", b'{"state":"offline"}')
+        mqtt.connected = False
+        assert admin.delete(url).status_code == 503                            # its retained status would bring it back
+        assert len(admin.get("/api/v1/nodes").json()) == 1 and mqtt.sent == []
+        mqtt.connected = True
+        assert admin.delete(url).json() == {"node_id": nid, "deleted": True}
+        assert mqtt.sent == [(f"blegw/v1/{nid}/status", "", True, 1), (f"blegw/v1/{nid}/config", "", True, 1)]
+        assert admin.get("/api/v1/nodes").json() == []
+        assert [r["node_id"] for r in conn.execute("SELECT node_id FROM ble_device_nodes")] == ["blegw-0000ff"]
+        assert conn.execute("SELECT count(*) FROM sightings_raw").fetchone()[0] == 1     # history is kept
+        ev = admin.get("/api/v1/events").json()[0]
+        assert ev["kind"] == "node_deleted" and "Porch" in json.dumps(ev["payload"])
+        app.state.ingest.handle(f"blegw/v1/{nid}/status", b"")                 # the broker echoes the cleared status
+        assert admin.get("/api/v1/nodes").json() == []
+        # adopting it again brings it back, with the token kept from before
+        assert admin.post("/api/v1/gateways/adopt", json={"host": "192.168.1.50"}).json()["rekeyed"] is True
+        app.state.ingest.handle(f"blegw/v1/{nid}/status", b'{"state":"online"}')
+        assert [(n["id"], n["state"], n["adopted"]) for n in admin.get("/api/v1/nodes").json()] == [(nid, "online", 1)]
+    finally:
+        app.state.mqtt = None
+
+
 def test_adopt_refusals(env):
     admin, broker, node, _ = env
     node.token = "x" * 40                                  # adopted by someone else

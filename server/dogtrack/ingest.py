@@ -139,6 +139,12 @@ class Ingest:
             self._has_payload.discard(addr)
         self._sensor_seen = {k: v for k, v in self._sensor_seen.items() if k[0] not in gone}
 
+    def forget_node(self, node: str) -> None:
+        """Drop cached state for a node deleted from the database (nodeadmin.delete)."""
+        for cache in (self._node_state, self._node_last, self._sleep_at, self._seq):
+            cache.pop(node, None)
+        self._heard.discard(node)
+
     # ---- nodes -------------------------------------------------------------------------
 
     def _event(self, kind: str, severity: str, ts: int, node: str | None = None, addr: str | None = None,

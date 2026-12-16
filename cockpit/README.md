@@ -25,7 +25,7 @@ install.ps1        copies dogtrack/ to an account on the server over SSH
 **Nodes** – the gateways in detail:
 
 - **Add gateways**: *Find gateways* looks for gateways on the local network; *Adopt* gives one its own broker login and an access token. A gateway can't connect to the server before it is adopted. You can also type a gateway's address (for example `192.168.1.50`).
-- A table of every gateway: state, access (*Access token* shows the token the gateway's own web page asks for; *Revoke* deletes its broker login), power, firmware, config sync, a link to its own web page (firmware updates, Wi-Fi setup), uptime, Wi-Fi signal, free memory, adverts per second, devices heard and lost batches.
+- A table of every gateway: state, access (*Access token* shows the token the gateway's own web page asks for; *Revoke* deletes its broker login; *Delete* then takes a gateway you no longer use off the list), power, firmware, config sync, a link to its own web page (firmware updates, Wi-Fi setup), uptime, Wi-Fi signal, free memory, adverts per second, devices heard and lost batches.
 - **Power modes** of solar/battery gateways: *Full*, *Eco* (sleeps between check-ins to save the battery), *Night* (wakes every few minutes) and *Battery low* (wakes once an hour). The Power column says why a gateway isn't sleeping, and *Keep awake…* stops it sleeping for a while, for example before a firmware update; to a sleeping gateway the request goes out when it next wakes.
 
 **Alerts** – notifications to phones through [ntfy](https://ntfy.sh/):

@@ -114,7 +114,7 @@ health and node status (`/health`, `/nodes`), the device registry (`/ble/devices
 events, the yard map (`/site`, `/site/image`, node placement with `PATCH /nodes/{id}`), dogs and positions
 (`/dogs`, `/positions`), walks and collar checks, alert settings (`/alerts`; the ntfy token is write-only),
 calibration (`/calibration`), and gateway adoption (`/gateways/scan`, `/gateways/adopt`,
-`/nodes/{id}/token`, `/nodes/{id}/access`).
+`/nodes/{id}/token`, `/nodes/{id}/access`; `DELETE /nodes/{id}` takes a revoked gateway off the list).
 
 Requests that change something (`POST`, `PUT`, `PATCH`, `DELETE`) must carry either
 `Content-Type: application/json` or an `X-Requested-With` header (any value); others get 403. This keeps a

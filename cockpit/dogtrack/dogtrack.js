@@ -1476,8 +1476,12 @@ const revealed = new Map();          // node id -> access token, shown until hid
 
 function nodeActions(n) {
     if (!n.adopted) {
-        return isIPv4(n.ip) ? h("button", { type: "button", class: "btn btn-link", "data-focus": "adopt:" + n.id,
-                                            onclick: () => adopt(n.ip) }, "Adopt") : null;
+        return h("span", null,
+            isIPv4(n.ip) ? h("button", { type: "button", class: "btn btn-link", "data-focus": "adopt:" + n.id,
+                                         onclick: () => adopt(n.ip) }, "Adopt") : null,
+            n.state === "offline" || n.state === "stale"
+                ? h("button", { type: "button", class: "btn btn-link", "data-focus": "delete:" + n.id,
+                                onclick: () => deleteNode(n), title: "Take a gateway you no longer use off this list" }, "Delete") : null);
     }
     const tok = revealed.get(n.id);
     if (tok) {
@@ -1523,6 +1527,15 @@ async function revokeNode(n) {
         notify("good", `${nodeName(n.id)} is revoked.`);
         refresh();
     } catch (e) { notify("critical", "Couldn't revoke: " + errText(e)); }
+}
+
+async function deleteNode(n) {
+    if (!window.confirm(`Delete ${nodeName(n.id)} from the list? Its past readings and events are kept. To use it again, adopt it again.`)) return;
+    try {
+        await call("DELETE", `/nodes/${encodeURIComponent(n.id)}`);
+        notify("good", `${nodeName(n.id)} is deleted.`);
+        refresh();
+    } catch (e) { notify("critical", "Couldn't delete it: " + errText(e)); }
 }
 
 function fwAtLeast(version, min) {
