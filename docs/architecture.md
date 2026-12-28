@@ -53,7 +53,7 @@ A gateway on a solar panel and an 18650 cell can sleep to save power: see [solar
   from a log-distance path-loss model), so the estimate always lies between the gateways. With a **calibration
   walk** (leave the collar at marked spots for a minute each), a radio map of fingerprints takes over and gives
   much better positions.
-- **Presence.** Every 5 s, each named dog is `home`, `missing` or on a `walk`. A dog no gateway has heard for
+- **Presence.** Every 5 s, each named dog is `home`, `missing` or on a `walk` (muted, for a set time or until it's back). A dog no gateway has heard for
   5 minutes (configurable) raises "may have left the yard", with reminders, and "is back" when it's heard again.
   Sleeping solar gateways are taken into account: while one is asleep and due back soon, the alert is held until it
   has had one check-in to hear the dog, and as soon as a dog is *suspected* missing every sleeping gateway is asked

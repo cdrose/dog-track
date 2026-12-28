@@ -147,6 +147,41 @@ def test_walk_that_never_left_just_ends():
     assert presence.presence_of(y.conn, BISCUIT)["state"] == "home"
 
 
+def test_away_mutes_for_days_until_the_dog_is_home():
+    y = Yard()
+    y.run(T0, T0 + MIN, heard=[BISCUIT, PEPPER])
+    presence.start_walk(y.conn, BISCUIT, T0 + MIN, 120)
+    y.run(T0 + MIN + 5000, T0 + 20 * MIN, heard=[PEPPER])
+    presence.start_walk(y.conn, BISCUIT, T0 + 20 * MIN, None)                   # already out: walk -> away
+    t = T0 + 4 * 24 * 60 * MIN
+    assert y.run(T0 + 20 * MIN + 5000, t, heard=[PEPPER], step=60_000) == []    # four days, not a word
+    assert presence.presence_of(y.conn, BISCUIT)["walk_until"] is None
+    y.watch = presence.Watch(y.conn, t)                                         # a server restart changes nothing
+    assert y.run(t, t + 30 * MIN, heard=[PEPPER]) == []
+    t += 31 * MIN
+    y.hear(BISCUIT, t)
+    y.gateways_report(t)
+    assert titles(y.watch.tick(t)) == ["Biscuit is home again"]
+    assert titles(y.run(t + 5000, t + 5 * MIN + 5000, heard=[PEPPER])) == ["Biscuit may have left the yard"]
+
+
+def test_away_while_missing_stops_the_reminders():
+    y = Yard()
+    a = y.run(T0, T0 + 6 * MIN, heard=[PEPPER])
+    assert titles(a) == ["Biscuit may have left the yard"]
+    presence.start_walk(y.conn, BISCUIT, T0 + 6 * MIN, None)
+    assert y.run(T0 + 6 * MIN + 5000, T0 + 120 * MIN, heard=[PEPPER]) == []
+
+
+def test_away_dog_that_never_leaves_is_watched_again():
+    y = Yard()
+    presence.start_walk(y.conn, BISCUIT, T0, None)
+    day = presence.AWAY_LEAVE_MS
+    assert y.run(T0, T0 + day - MIN, heard=[BISCUIT, PEPPER], step=20_000) == []
+    assert titles(y.run(T0 + day, T0 + day + MIN, heard=[BISCUIT, PEPPER])) == ["Biscuit is still at home"]
+    assert presence.presence_of(y.conn, BISCUIT)["state"] == "home"
+
+
 def test_unnamed_collar_is_not_watched():
     y = Yard()
     y.conn.execute("DELETE FROM dogs WHERE addr=?", (PEPPER,))
@@ -197,6 +232,9 @@ def test_walk_endpoints_and_presence_on_dogs(client):
     assert d["presence"]["state"] == "walk"
     assert client.delete(f"/api/v1/dogs/{BISCUIT}/walk").json()["state"] == "home"
     assert client.post(f"/api/v1/dogs/{BISCUIT}/walk", json={"minutes": 1}).status_code == 422
+    r = client.post(f"/api/v1/dogs/{BISCUIT}/walk", json={"minutes": None}).json()                # away
+    assert r["state"] == "walk" and r["walk_until"] is None
+    assert client.post(f"/api/v1/dogs/{BISCUIT}/walk", json={}).json()["walk_until"] > r["since"]
 
 
 @pytest.mark.anyio

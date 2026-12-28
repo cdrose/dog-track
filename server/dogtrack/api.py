@@ -392,7 +392,7 @@ async def put_dog(req: Request, addr: str, body: DogPatch):
 
 
 class WalkBody(BaseModel):
-    minutes: int = Field(120, ge=5, le=720)
+    minutes: int | None = Field(120, ge=5, le=720, description="null: away, with no time limit")
 
 
 def _named_dog(conn, addr: str) -> str:
@@ -404,7 +404,8 @@ def _named_dog(conn, addr: str) -> str:
 
 @router.post("/dogs/{addr}/walk")
 async def start_walk(req: Request, addr: str, body: WalkBody):
-    """Mute this dog's alerts while it's out on a walk. Ends by itself when the dog is heard back home."""
+    """Mute this dog's alerts while it's out on a walk, or (`{"minutes": null}`) away for longer. Ends by
+    itself when the dog is heard back home."""
     conn = _conn(req)
     return presence.start_walk(conn, _named_dog(conn, addr), now_ms(), body.minutes)
 

@@ -325,8 +325,11 @@ function presence(d) {
     const p = d.presence;
     if (p && p.state === "missing") return status("critical", "Missing · not heard " + fmtAge(d.age_s),
                                                   "No gateway has heard this collar for longer than the alert time");
+    if (p && p.state === "walk" && !p.walk_until)
+        return status("info", "Away since " + tShortFmt.format(new Date(p.away_since || p.since)),
+                      "Alerts are off until the dog is heard back home");
     if (p && p.state === "walk")
-        return status("info", "On a walk" + (p.walk_until ? " until " + hmFmt.format(new Date(p.walk_until)) : ""),
+        return status("info", "On a walk until " + hmFmt.format(new Date(p.walk_until)),
                       "Alerts are off until the dog is heard back home or the walk time runs out");
     if (isReporting(d)) return status("good", "Reporting");
     if (d.age_s !== null && d.age_s < 300) return status("warning", "Quiet · " + fmtAge(d.age_s));
@@ -1211,7 +1214,7 @@ function collarCard(d) {
           h("div", { class: "collar-title" }, nameEl,
             h("span", { class: "muted small" }, [d.tracker_id ? `Tractive ${d.tracker_id}` : "Collar", d.addr].join(" · "))),
           renameBtn),
-        h("div", { class: "collar-status" }, presence(d), walkButton(d)),
+        h("div", { class: "collar-status" }, presence(d), walkButtons(d)),
         h("dl", { class: "facts" },
           h("dt", null, "Battery"),
           h("dd", null, batteryText(d), checkButton(d), checkNote(d)),
@@ -1280,23 +1283,28 @@ function checkButton(d) {
     return btn;
 }
 
-function walkButton(d) {
+/** Mute a dog's alerts: a walk (a couple of hours) or away (no time limit; minutes: null). */
+function walkButtons(d) {
     if (READ_ONLY || !d.presence) return null;          // only named dogs are watched
-    const onWalk = d.presence.state === "walk";
-    const btn = h("button", { type: "button", class: "btn btn-link small", "data-focus": "walk:" + d.addr,
-                              title: onWalk ? "Turn this dog's alerts back on now"
-                                            : `No alerts for this dog for up to ${WALK_MINUTES / 60} hours, or until it's heard back home` },
-                  onWalk ? "End walk" : "Going for a walk");
-    btn.addEventListener("click", async () => {
-        btn.disabled = true;
-        try {
-            const path = `/dogs/${encodeURIComponent(d.addr)}/walk`;
-            if (onWalk) await call("DELETE", path);
-            else await call("POST", path, null, { minutes: WALK_MINUTES });
-        } catch (e) { notify("critical", "Couldn't change the walk: " + errText(e)); }
-        refresh();
-    });
-    return btn;
+    const muted = d.presence.state === "walk", away = muted && !d.presence.walk_until;
+    const path = `/dogs/${encodeURIComponent(d.addr)}/walk`;
+    const button = (key, label, title, send) => {
+        const btn = h("button", { type: "button", class: "btn btn-link small", "data-focus": key + ":" + d.addr, title }, label);
+        btn.addEventListener("click", async () => {
+            btn.disabled = true;
+            try { await send(); }
+            catch (e) { notify("critical", "Couldn't change it: " + errText(e)); }
+            refresh();
+        });
+        return btn;
+    };
+    return [
+        muted ? button("walk", away ? "End away" : "End walk", "Turn this dog's alerts back on now", () => call("DELETE", path))
+              : button("walk", "Going for a walk", `No alerts for this dog for up to ${WALK_MINUTES / 60} hours, or until it's heard back home`,
+                       () => call("POST", path, null, { minutes: WALK_MINUTES })),
+        away ? null : button("away", "Away", "No alerts for this dog until it's heard back home, e.g. while it's away for days",
+                             () => call("POST", path, null, { minutes: null })),
+    ];
 }
 
 function startRename(d, nameEl, btn) {

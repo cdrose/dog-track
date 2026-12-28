@@ -8,6 +8,8 @@ Only named collars (the `dogs` table) are watched. Per dog:
            with a "back" notice.
   walk     set from the page ("on a walk"): alerts are muted. It ends by itself once the dog has been
            away and is heard again, or when the walk time runs out (still away then -> missing + alert).
+           Without an end time (walk_until NULL) the dog is "away", e.g. for days: muted until it is heard
+           back home. If it hasn't left after AWAY_LEAVE_MS, watching starts again.
 
 Solar/battery gateways (fw 0.5) may sleep: a node whose status is "sleeping" said when it will be back, so
 it isn't offline; it gets an alert only if it misses that time ("didn't wake"), and one when it drops into
@@ -44,6 +46,7 @@ log = logging.getLogger("dogtrack.presence")
 TICK_S = 5
 HOLD_MAX_MS = 15 * 60_000        # longest a "may have left" alert waits for a sleeping gateway's check-in
 LISTEN_AFTER_WAKE_MS = 45_000    # a gateway that just woke gets this long to hear the dog
+AWAY_LEAVE_MS = 24 * 3600_000    # a dog set to "away" that is still home after this is watched again
 MISSING_WAKE_MIN = 30            # a dog went missing: keep eco/night gateways awake this long
 SLEEP_MODES = ("eco", "night")   # not survival: a low battery shouldn't be run down further
 BACK_WINDOW_MS = 30_000          # "heard again" = at least BACK_MIN_ADVERTS adverts in this window
@@ -329,13 +332,17 @@ class Watch:
         addr, name = d["addr"], d["name"]
         absent_ms = cfg["absent_after_s"] * 1000
         away = d["away_since"]
+        if addr in self.suspect:         # muted while its alert was held: the gateways needn't stay awake for it
+            self.suspect.discard(addr)
+            self._stand_down()
         if away is None and h.silent >= absent_ms:
             away = now - h.silent
             self._save(addr, away_since=away)
         if away is not None and self._heard_again(addr, now, away):
             self._save(addr, state="home", since=now, walk_until=None, away_since=None, notified=None)
-            return [Alert(f"{name} is back from the walk", f"Heard by {self._node_label(h.node)}. "
-                          "Alerts are on again.", LOW, ["dog"], "dog", addr=addr)]
+            title = f"{name} is back from the walk" if d["walk_until"] else f"{name} is home again"
+            return [Alert(title, f"Heard by {self._node_label(h.node)}. Alerts are on again.", LOW, ["dog"], "dog",
+                          addr=addr)]
         if d["walk_until"] and now >= d["walk_until"]:
             if h.silent >= absent_ms:
                 self._save(addr, state="missing", since=now, notified=now, reminders=0, walk_until=None,
@@ -344,13 +351,18 @@ class Watch:
                               f"The walk time is up and no gateway has heard {name} for {fmt_dur(h.silent)}. "
                               f"{h.where}", URGENT, ["dog", "rotating_light"], "dog", addr=addr)]
             self._save(addr, state="home", since=now, walk_until=None, away_since=None)
+        elif not d["walk_until"] and away is None and now - d["since"] >= AWAY_LEAVE_MS:
+            self._save(addr, state="home", since=now)
+            return [Alert(f"{name} is still at home", f"{name} was set to away but hasn't left. Alerts are on again.",
+                          DEFAULT, ["dog"], "dog", addr=addr)]
         return []
 
 
-def start_walk(conn: sqlite3.Connection, addr: str, now: int, minutes: int) -> dict:
+def start_walk(conn: sqlite3.Connection, addr: str, now: int, minutes: int | None) -> dict:
+    """Mute the dog for `minutes`, or with None ("away") until it is heard back home."""
     conn.execute("INSERT INTO dog_presence(addr, state, since, reminders, walk_until) VALUES (?,?,?,0,?) "
                  "ON CONFLICT(addr) DO UPDATE SET state='walk', since=excluded.since, walk_until=excluded.walk_until, "
-                 "notified=NULL, reminders=0", (addr, "walk", now, now + minutes * 60_000))
+                 "notified=NULL, reminders=0", (addr, "walk", now, None if minutes is None else now + minutes * 60_000))
     return presence_of(conn, addr)
 
 

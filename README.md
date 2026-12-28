@@ -15,7 +15,7 @@ no extra hardware on the dog.
 
 - **Escape alerts.** A dog that no gateway has heard for 5 minutes (configurable) raises *"Biscuit may have left the
   yard"* on every subscribed phone through [ntfy](https://ntfy.sh), with reminders, and *"Biscuit is back"* when
-  it's heard again. A *walk* mode mutes a dog while it's out with you.
+  it's heard again. *Walk* and *Away* mute a dog while it's out with you or away for days.
 - **Where are they now?** Positions on your own plan or aerial photo of the yard, from the signal strength at each
   gateway, with a heatmap of where each dog spends its time. A short calibration walk makes them much more accurate.
 - **Collar health.** An hourly, careful battery check of each collar, with a low-battery alert.
